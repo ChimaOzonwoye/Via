@@ -34,8 +34,6 @@ observed, like "facade repainted" or "ground floor storefront now
 boarded". One button saves the whole thing as a report file you can keep
 or share.
 
-![The Via report page](docs/screenshot-report.png)
-
 ## Is this safe and private?
 
 **Yes.** Here is exactly what each part does and does not do:

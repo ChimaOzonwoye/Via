@@ -1,0 +1,102 @@
+/* Via popup. Imports theme.css first; only layout lives here. */
+
+body {
+  width: 320px;
+}
+
+.popup {
+  padding: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.popup-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.popup-header h1 {
+  font-size: var(--text-lg);
+  letter-spacing: 0.01em;
+}
+
+.status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+#capture-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.point-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--sp-3);
+}
+
+.point-row.captured {
+  border-color: var(--accent);
+}
+
+.point-label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.point-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--surface-sunken);
+  color: var(--ink-soft);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  flex: none;
+}
+
+.point-row.captured .point-key {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.point-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.point-coords {
+  font-size: var(--text-xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  font-size: var(--text-xs);
+  color: var(--ink-faint);
+}
+
+#scan-btn {
+  width: 100%;
+}
+
+#reset-btn {
+  align-self: center;
+}

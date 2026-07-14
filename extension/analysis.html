@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Via</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="analysis.css">
+</head>
+<body>
+
+  <header id="header">
+    <div class="header-inner">
+      <h1>Via</h1>
+      <div id="step-indicator">
+        <span class="step-dot active" data-step="1">1</span>
+        <span class="step-line"></span>
+        <span class="step-dot" data-step="2">2</span>
+        <span class="step-line"></span>
+        <span class="step-dot" data-step="3">3</span>
+      </div>
+      <button id="clear-cache-btn" class="btn btn-quiet btn-sm">Clear cached images</button>
+    </div>
+  </header>
+
+  <div id="demo-banner" class="demo-banner hidden">
+    Demo mode: the block below uses sample imagery lists, not live search.
+  </div>
+
+  <main>
+
+    <!-- STEP 1: The block -->
+    <section id="step-1" class="wizard-step">
+      <div class="step-content">
+        <h2>Your block</h2>
+        <p class="step-desc">Via will compare the oldest and newest street imagery
+          at several points between your two captured ends.</p>
+
+        <div class="block-card">
+          <div class="block-point">
+            <span class="point-key">A</span>
+            <span id="coord-a" class="coord">-</span>
+          </div>
+          <div class="block-connector" aria-hidden="true"></div>
+          <div class="block-point">
+            <span class="point-key">B</span>
+            <span id="coord-b" class="coord">-</span>
+          </div>
+        </div>
+
+        <div class="server-status">
+          <div class="status-row">
+            <span id="server-dot" class="dot"></span>
+            <span id="server-text">Checking the local program...</span>
+          </div>
+          <div class="status-row">
+            <span id="engine-dot" class="dot"></span>
+            <span id="engine-text">Checking the vision model...</span>
+          </div>
+        </div>
+
+        <div id="server-error" class="notice notice-err hidden">
+          <p><strong>The local program is not running.</strong></p>
+          <p>Open a terminal, go to the project's <code>server</code> folder, and run
+            <code>python3 server.py</code>. Then reload this page.</p>
+        </div>
+
+        <div id="engine-error" class="notice notice-warn hidden">
+          <p><strong>The vision model is not available.</strong></p>
+          <p id="engine-error-detail">Make sure Ollama is running, then reload this page.
+            You can still review sample points without it, but the comparison
+            step needs it.</p>
+        </div>
+
+        <button id="btn-find-points" class="btn btn-primary" disabled>Find sample points</button>
+      </div>
+    </section>
+
+    <!-- STEP 2: Review sample points -->
+    <section id="step-2" class="wizard-step hidden">
+      <div class="step-content step-content-wide">
+        <h2>Review sample points</h2>
+        <p id="sample-summary" class="step-desc"></p>
+
+        <div class="controls-card">
+          <div class="control-group">
+            <p class="control-label">Sides of the street to assess</p>
+            <label class="toggle"><input type="checkbox" id="side-left" checked>
+              <span>Left side (facing <span id="side-left-heading"></span>)</span></label>
+            <label class="toggle"><input type="checkbox" id="side-right" checked>
+              <span>Right side (facing <span id="side-right-heading"></span>)</span></label>
+          </div>
+          <div class="control-group" id="timeline-toggle-group">
+            <p class="control-label">Timeline detail</p>
+            <label class="toggle"><input type="checkbox" id="detailed-timeline">
+              <span>Detailed timeline (slower). Also compares a middle year, so the
+              report can say when a change happened.</span></label>
+          </div>
+        </div>
+
+        <div id="align-progress" class="align-progress hidden">
+          <span class="mini-spinner" aria-hidden="true"></span>
+          <span id="align-progress-text">Matching views...</span>
+        </div>
+
+        <div id="points-container" class="points-container">
+          <!-- point cards render here -->
+        </div>
+
+        <div class="step-nav">
+          <button id="btn-back-to-1" class="btn btn-secondary">Back</button>
+          <button id="btn-run" class="btn btn-primary">Compare years</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3: Results -->
+    <section id="step-3" class="wizard-step hidden">
+      <div class="step-content step-content-wide">
+
+        <div id="analysis-progress" class="analysis-progress hidden">
+          <h2>Comparing years</h2>
+          <p id="progress-text" class="step-desc">Starting...</p>
+          <div class="progress-bar-track">
+            <div id="progress-bar-fill" class="progress-bar-fill" style="width: 0%"></div>
+          </div>
+          <button id="cancel-btn" class="btn btn-secondary">Cancel</button>
+        </div>
+
+        <div id="cancelled-notice" class="notice notice-warn hidden">
+          Scan cancelled. The results below cover only the points finished
+          before you cancelled.
+        </div>
+
+        <div id="engine-run-error" class="notice notice-err hidden"></div>
+
+        <div id="results-section" class="hidden">
+          <div id="summary-card" class="summary-card">
+            <p class="summary-kicker">Block trajectory</p>
+            <p id="summary-trajectory" class="summary-trajectory">-</p>
+            <div class="summary-facts">
+              <div class="summary-fact">
+                <p class="fact-label">Years compared</p>
+                <p id="summary-years" class="fact-value">-</p>
+              </div>
+              <div class="summary-fact">
+                <p class="fact-label">Views assessed</p>
+                <p id="summary-coverage" class="fact-value">-</p>
+              </div>
+              <div class="summary-fact">
+                <p class="fact-label">Verdicts</p>
+                <p id="summary-verdicts" class="fact-value">-</p>
+              </div>
+            </div>
+            <div id="coverage-warning" class="coverage-warning hidden"></div>
+          </div>
+
+          <div id="results-container"></div>
+
+          <div class="step-nav">
+            <button id="btn-back-to-2" class="btn btn-secondary">Back to points</button>
+            <button id="save-report-btn" class="btn btn-primary">Save report</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Adjust view modal -->
+  <div id="adjust-modal" class="modal hidden">
+    <div class="modal-content">
+      <h3>Adjust this view</h3>
+      <p id="adjust-caption" class="modal-caption"></p>
+      <div class="adjust-preview">
+        <img id="adjust-preview-img" alt="View preview">
+      </div>
+      <div class="adjust-controls">
+        <div class="control-slider">
+          <label for="adjust-heading">Turn left or right:
+            <strong id="adjust-heading-val">0</strong>&deg;</label>
+          <input type="range" id="adjust-heading" min="-30" max="30" value="0" step="0.5">
+        </div>
+        <div class="control-slider">
+          <label for="adjust-pitch">Tilt up or down:
+            <strong id="adjust-pitch-val">0</strong>&deg;</label>
+          <input type="range" id="adjust-pitch" min="-20" max="20" value="0" step="0.5">
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="adjust-reset" class="btn btn-quiet btn-sm">Reset</button>
+        <button id="adjust-cancel" class="btn btn-secondary">Cancel</button>
+        <button id="adjust-apply" class="btn btn-primary">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Focus region (crop) modal -->
+  <div id="crop-modal" class="modal hidden">
+    <div class="modal-content modal-content-wide">
+      <h3>Focus on one building</h3>
+      <p class="modal-caption">Drag a rectangle around the frontage you want
+        assessed. The same area is compared in both years.</p>
+      <div class="crop-container">
+        <img id="crop-img" alt="Newest view of this point" draggable="false">
+        <canvas id="crop-canvas"></canvas>
+      </div>
+      <div class="modal-actions">
+        <span id="crop-status" class="crop-status">No area selected. The full view will be used.</span>
+        <button id="crop-clear" class="btn btn-quiet btn-sm">Clear</button>
+        <button id="crop-cancel" class="btn btn-secondary">Cancel</button>
+        <button id="crop-apply" class="btn btn-primary">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="analysis.js"></script>
+</body>
+</html>

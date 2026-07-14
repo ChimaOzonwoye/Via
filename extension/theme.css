@@ -1,0 +1,236 @@
+/* Via design system.
+   Defined once, imported by both the popup and the analysis page.
+   One restrained palette: warm neutral base, one deep blue accent.
+   The three verdict colors and the cannot-assess gray are used for
+   verdicts only, never for decoration. */
+
+:root {
+  /* Neutral base */
+  --bg: #f6f5f1;
+  --surface: #ffffff;
+  --surface-sunken: #efede7;
+  --border: #e0ddd4;
+  --border-strong: #c9c5b8;
+
+  /* Ink */
+  --ink: #23211c;
+  --ink-soft: #6d6759;
+  --ink-faint: #98937f;
+
+  /* Accent (one, used for primary actions and focus) */
+  --accent: #2c4a6e;
+  --accent-hover: #223a58;
+  --accent-soft: #e7edf4;
+
+  /* Verdict colors: used only for verdicts */
+  --verdict-improved: #276b47;
+  --verdict-improved-soft: #e3efe7;
+  --verdict-same: #8a6d1f;
+  --verdict-same-soft: #f4eeda;
+  --verdict-declined: #a63a2b;
+  --verdict-declined-soft: #f7e7e3;
+  --verdict-cannot: #7c7871;
+  --verdict-cannot-soft: #eceae5;
+
+  /* Status */
+  --ok: #276b47;
+  --warn: #8a6d1f;
+  --err: #a63a2b;
+
+  /* Type */
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino,
+    Georgia, serif;
+  --text-xs: 11px;
+  --text-sm: 12.5px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --text-2xl: 40px;
+
+  /* Spacing scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+
+  /* Radii and shadow */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --shadow: 0 1px 2px rgba(35, 33, 28, 0.06), 0 4px 16px rgba(35, 33, 28, 0.05);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+/* ── Buttons ── */
+
+.btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  font-weight: 600;
+  padding: 9px 18px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--surface-sunken);
+}
+
+.btn-quiet {
+  background: transparent;
+  color: var(--ink-soft);
+  border-color: transparent;
+  padding: 6px 10px;
+  font-weight: 500;
+}
+
+.btn-quiet:hover:not(:disabled) {
+  background: var(--surface-sunken);
+  color: var(--ink);
+}
+
+.btn-sm {
+  font-size: var(--text-sm);
+  padding: 5px 12px;
+}
+
+/* ── Status dot ── */
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+  flex: none;
+}
+
+.dot-ok { background: var(--ok); }
+.dot-warn { background: var(--warn); }
+.dot-err { background: var(--err); }
+
+/* ── Verdict badges: label plus color, never color alone ── */
+
+.verdict-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.verdict-improved {
+  background: var(--verdict-improved-soft);
+  color: var(--verdict-improved);
+}
+
+.verdict-same {
+  background: var(--verdict-same-soft);
+  color: var(--verdict-same);
+}
+
+.verdict-declined {
+  background: var(--verdict-declined-soft);
+  color: var(--verdict-declined);
+}
+
+.verdict-cannot_assess {
+  background: var(--verdict-cannot-soft);
+  color: var(--verdict-cannot);
+}
+
+/* ── Notices ── */
+
+.notice {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: var(--sp-3) var(--sp-4);
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.notice-warn {
+  border-color: #e5d9b0;
+  background: var(--verdict-same-soft);
+  color: var(--verdict-same);
+}
+
+.notice-err {
+  border-color: #ecc8c0;
+  background: var(--verdict-declined-soft);
+  color: var(--verdict-declined);
+}
+
+.notice code {
+  font-size: var(--text-xs);
+  background: var(--surface-sunken);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--ink);
+}
+
+.hidden {
+  display: none !important;
+}

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup">
+    <header class="popup-header">
+      <h1>Via</h1>
+      <div class="status-line">
+        <span id="status-dot" class="dot"></span>
+        <span id="status-text">Checking...</span>
+      </div>
+    </header>
+
+    <div id="server-down" class="notice notice-err hidden">
+      <p>The local program is not running. Start it in a terminal:</p>
+      <code>cd server &amp;&amp; python3 server.py</code>
+    </div>
+
+    <div id="no-streetview" class="notice hidden">
+      Open <strong>Google Street View</strong> at one end of the block,
+      then click Via again.
+    </div>
+
+    <div id="capture-area" class="hidden">
+      <div class="point-row" id="point-a-row">
+        <div class="point-label">
+          <span class="point-key">A</span>
+          <div>
+            <p class="point-title">Start of block</p>
+            <p id="point-a-coords" class="point-coords">Not captured yet</p>
+          </div>
+        </div>
+        <button id="capture-a" class="btn btn-secondary btn-sm">Capture</button>
+      </div>
+
+      <div class="point-row" id="point-b-row">
+        <div class="point-label">
+          <span class="point-key">B</span>
+          <div>
+            <p class="point-title">End of block</p>
+            <p id="point-b-coords" class="point-coords">Not captured yet</p>
+          </div>
+        </div>
+        <button id="capture-b" class="btn btn-secondary btn-sm">Capture</button>
+      </div>
+
+      <p id="capture-hint" class="hint">
+        Walk to one end of the block in Street View and capture point A.
+        Then walk to the other end and capture point B.
+      </p>
+
+      <button id="scan-btn" class="btn btn-primary" disabled>Scan this block</button>
+      <button id="reset-btn" class="btn btn-quiet btn-sm hidden">Clear points</button>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

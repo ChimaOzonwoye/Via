@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+.DS_Store
+*.log
+
+# Via writes its cache to the system temp directory, but keep stray
+# local copies and exported reports out of version control.
+via_cache/
+via-report-*.json
+test_results.json

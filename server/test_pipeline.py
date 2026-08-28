@@ -14,12 +14,15 @@ import sys
 import threading
 import unittest
 from http.server import HTTPServer, BaseHTTPRequestHandler
+from pathlib import Path
 from unittest.mock import patch
 
 import cv2
 import numpy as np
 
-sys.path.insert(0, ".")
+# Import server.py from this file's own directory, so the suite runs the
+# same way from the repo root and from inside server/.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server as srv
 
 

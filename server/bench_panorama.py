@@ -24,9 +24,37 @@ reprojection.
 Usage:
     python bench_panorama.py
     python bench_panorama.py <early_pano_id> <late_pano_id> <heading>
+
+Last measured, on the Rome 2008 and 2025 pair at heading 146:
+
+    approach              reqs     bytes    wall   best SSIM   framing
+    thumbnail (current)     22   1.93 MB   13.2s      0.3971       n/a
+    panorama zoom 3         64   1.22 MB   32.4s      0.3813    0.4494
+    panorama zoom 4        256   3.25 MB  130.1s      0.3539    0.4492
+
+The conclusion was not to route production traffic through reprojection.
+Requests rose from 22 to 64 at zoom 3 and to 256 at zoom 4, wall clock
+rose with them, and zoom 4 moved more bytes than the thumbnails it was
+meant to replace. Only zoom 3 saved bytes, and only about a third.
+
+The blocking result is the framing column: a view reprojected from the
+panorama and a thumbnail requested at the same angles agree to SSIM 0.45,
+far below the 0.9 an equivalent view would need. Until that gap is
+understood, the two paths do not render the same thing, so one cannot
+stand in for the other. The calibrated field of view landed at 94 degrees
+at both zooms, and the panorama yaw offsets agreed to within about 9
+degrees, so the sweep is finding a real optimum rather than noise. The
+likely causes are in the projection model, not the search: the thumbnail
+endpoint may not be a plain pinhole render at one field of view, or the
+pitch or roll convention may differ.
+
+The half of the premise that did hold: once a panorama is in memory,
+views really are close to free. The 21-cell grid took 1.0s with no
+requests, and a 31x7 grid took 10s with no requests. On this pair the
+finer grid found no better alignment than the coarse one, so the prize
+that motivated the change did not appear here either.
 """
 
-import io
 import math
 import sys
 import time
@@ -35,7 +63,6 @@ from pathlib import Path
 import cv2
 import numpy as np
 import requests
-from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server as srv
@@ -76,6 +103,11 @@ _real_get = requests.get
 
 
 def _counting_get(url, **kwargs):
+    # The tile endpoint refuses requests that do not look like a browser
+    # on Google Maps, the same way the thumbnail endpoint does, and the
+    # streetview package sends no headers at all.
+    if "streetviewpixels-pa.googleapis.com" in str(url):
+        kwargs.setdefault("headers", srv.THUMBNAIL_HEADERS)
     resp = _real_get(url, **kwargs)
     _meter.note(resp.content)
     return resp
@@ -85,8 +117,9 @@ def _tile_url(pano_id, zoom, x, y):
     """Tile URL with the client parameter the endpoint requires.
 
     The streetview package builds this URL without cb_client, and the
-    endpoint answers 403 without it, so the package's get_panorama cannot
-    reach live imagery unmodified. Via would have to carry this fix.
+    endpoint answers 403 without it. Together with the missing headers
+    above, that means the package's get_panorama cannot reach live
+    imagery unmodified; Via would have to carry both fixes.
     """
     return (
         "https://streetviewpixels-pa.googleapis.com/v1/tile"

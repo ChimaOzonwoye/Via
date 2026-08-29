@@ -202,11 +202,16 @@ function buildUnits() {
         angles: {
           early: { heading: pt.sides[side], pitch: 0 },
           late: { heading: pt.sides[side], pitch: 0 },
-          middle: { heading: pt.sides[side], pitch: 0 },
+          // Stays null until the middle panorama is aligned on its own.
+          // The late angles are never a valid substitute here: the middle
+          // camera sits somewhere else and would frame a different wall.
+          middle: null,
         },
         aligned: false,
         ssim: null,
         lowAlignment: false,
+        ssimMiddle: null,
+        lowAlignmentMiddle: false,
         manuallyAdjusted: false,
         crop: null,
       });
@@ -410,6 +415,26 @@ async function alignUnit(unit) {
   unit.ssim = result.ssim_score;
   unit.lowAlignment = !!result.low_confidence;
   unit.aligned = true;
+}
+
+// Align the middle panorama against the same reference and the same base
+// angles the main pair used, so all three years frame the same frontage.
+async function alignMiddleUnit(unit) {
+  const resp = await fetch(`${SERVER}/auto-align`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ref_pano_id: unit.latest.pano_id,
+      target_pano_id: unit.middle.pano_id,
+      heading: unit.angles.late.heading,
+      pitch: unit.angles.late.pitch,
+    }),
+  });
+  const result = await resp.json();
+  if (result.error) throw new Error(result.error);
+  unit.angles.middle = { heading: result.heading, pitch: result.pitch };
+  unit.ssimMiddle = result.ssim_score;
+  unit.lowAlignmentMiddle = !!result.low_confidence;
 }
 
 async function startAlignment() {
@@ -702,26 +727,39 @@ async function runAnalysis() {
       };
 
       if (detailed && unit.middle && unit.spanYears >= 10 && !_runCancelled) {
-        const yearMid = yearOf(unit.middle.date);
-        const mid = {
-          pano_id: unit.middle.pano_id,
-          heading: unit.angles.late.heading,
-          pitch: unit.angles.late.pitch,
-          year: yearMid,
-        };
-        for (const [a, b] of [[early, mid], [mid, late]]) {
-          try {
-            const sub = await analyzePairRequest(
-              a, b, unit.crop, _runController.signal);
-            record.timeline.push({
-              year_early: a.year,
-              year_late: b.year,
-              verdict: sub.verdict,
-              confidence: sub.confidence,
-              changes_observed: sub.changes_observed,
-            });
-          } catch (err) {
+        let middleAligned = true;
+        try {
+          await alignMiddleUnit(unit);
+        } catch {
+          middleAligned = false;
+        }
+
+        if (!middleAligned) {
+          record.timeline_skipped =
+            "the middle year could not be lined up with the other two";
+        } else {
+          const mid = {
+            pano_id: unit.middle.pano_id,
+            heading: unit.angles.middle.heading,
+            pitch: unit.angles.middle.pitch,
+            year: yearOf(unit.middle.date),
+          };
+          for (const [a, b] of [[early, mid], [mid, late]]) {
             if (_runCancelled) break;
+            try {
+              const sub = await analyzePairRequest(
+                a, b, unit.crop, _runController.signal);
+              record.timeline.push({
+                year_early: a.year,
+                year_late: b.year,
+                verdict: sub.verdict,
+                confidence: sub.confidence,
+                changes_observed: sub.changes_observed,
+                low_alignment: unit.lowAlignmentMiddle,
+              });
+            } catch (err) {
+              if (_runCancelled) break;
+            }
           }
         }
       }
@@ -927,6 +965,9 @@ function renderResultCard(record) {
   if (record.focused_region) {
     notes.push("Compared inside your focus area only.");
   }
+  if (record.timeline_skipped) {
+    notes.push(`Detailed timeline skipped: ${record.timeline_skipped}.`);
+  }
   if (notes.length) {
     const note = document.createElement("p");
     note.className = "result-note";
@@ -949,6 +990,12 @@ function renderResultCard(record) {
       span.textContent = `${t.year_early} to ${t.year_late}`;
       row.appendChild(span);
       row.appendChild(badge);
+      if (t.low_alignment) {
+        const warn = document.createElement("span");
+        warn.className = "timeline-warn";
+        warn.textContent = "views may not match";
+        row.appendChild(warn);
+      }
       detail.appendChild(row);
     });
     card.appendChild(detail);

@@ -307,6 +307,57 @@ class TestServerPipeline(unittest.TestCase):
         self.assertEqual(r.status_code, 502)
         self.assertIn("Ollama", r.get_json()["error"])
 
+    # ── Alignment confidence ──
+    # The timeline's per-entry low_alignment flag is a copy of the
+    # low_confidence flag the server sets here, so this is where the
+    # threshold behavior is pinned down.
+
+    def _align(self, ref, target, score):
+        with patch.object(srv, "_fetch_thumbnail_bytes",
+                          return_value=fake_jpeg()):
+            with patch.object(srv, "_compute_ssim", return_value=score):
+                return self.app.post("/auto-align", json={
+                    "ref_pano_id": ref,
+                    "target_pano_id": target,
+                    "heading": 146.0,
+                    "pitch": 0.0,
+                }).get_json()
+
+    def test_auto_align_flags_low_confidence_below_threshold(self):
+        result = self._align("ref-low", "middle-low",
+                             srv.LOW_ALIGNMENT_SSIM - 0.05)
+        self.assertTrue(result["low_confidence"])
+        self.assertLess(result["ssim_score"], srv.LOW_ALIGNMENT_SSIM)
+
+    def test_auto_align_no_flag_above_threshold(self):
+        result = self._align("ref-high", "middle-high",
+                             srv.LOW_ALIGNMENT_SSIM + 0.20)
+        self.assertFalse(result["low_confidence"])
+
+    def test_auto_align_searches_widened_grid_on_central_frame(self):
+        seen = []
+        real_ssim = srv._compute_ssim
+
+        def record_ssim(a, b):
+            seen.append(a.shape)
+            return real_ssim(a, b)
+
+        with patch.object(srv, "_fetch_thumbnail_bytes",
+                          return_value=fake_jpeg()):
+            with patch.object(srv, "_compute_ssim", side_effect=record_ssim):
+                self.app.post("/auto-align", json={
+                    "ref_pano_id": "ref-grid",
+                    "target_pano_id": "target-grid",
+                    "heading": 146.0,
+                    "pitch": 0.0,
+                })
+
+        expected_cells = len(srv.ALIGN_HEADING_OFFSETS) * len(srv.ALIGN_PITCH_OFFSETS)
+        self.assertEqual(len(seen), expected_cells)
+        # scored on the central portion of the frame, not the whole frame
+        self.assertEqual(seen[0][1],
+                         int(srv.COMPARE_W * srv.ALIGN_CENTER_FRACTION))
+
     # ── Crop helper ──
 
     def test_crop_region_function(self):

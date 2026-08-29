@@ -654,6 +654,15 @@ main {
   color: var(--ink-soft);
 }
 
+.timeline-warn {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--verdict-same);
+  background: var(--verdict-same-soft);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
 .result-card.card-error {
   background: var(--surface-sunken);
   box-shadow: none;

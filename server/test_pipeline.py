@@ -152,9 +152,9 @@ class TestServerPipeline(unittest.TestCase):
 
     # ── Sampling geometry ──
 
-    def test_interpolation_spacing_and_endpoints(self):
-        dist, pts = srv._interpolate_points(41.8929, 12.5417, 41.8935, 12.5429,
-                                            srv.SAMPLE_INTERVAL_METERS)
+    def test_straight_path_spacing_and_endpoints(self):
+        path = [(41.8929, 12.5417), (41.8935, 12.5429)]
+        dist, pts = srv._resample_path(path, srv.SAMPLE_INTERVAL_METERS)
         self.assertAlmostEqual(pts[0]["lat"], 41.8929)
         self.assertAlmostEqual(pts[-1]["lon"], 12.5429)
         # spacing between consecutive points must be at most the interval
@@ -162,6 +162,117 @@ class TestServerPipeline(unittest.TestCase):
             step = srv._haversine_m(pts[i]["lat"], pts[i]["lon"],
                                     pts[i + 1]["lat"], pts[i + 1]["lon"])
             self.assertLessEqual(step, srv.SAMPLE_INTERVAL_METERS + 0.01)
+
+    # ── Sampling along the street ──
+
+    # An L shape: 100 m due east, then 100 m due north.
+    BENT_PATH = [(41.8900, 12.5400), (41.8900, 12.5412048), (41.8908993, 12.5412048)]
+
+    def test_curved_path_resamples_onto_the_polyline(self):
+        """Points are evenly spaced by arc length and stay on the path."""
+        total, pts = srv._resample_path(self.BENT_PATH, 20)
+        self.assertAlmostEqual(total, 200, delta=2)
+        self.assertEqual(len(pts), 11)  # 200 m at 20 m spacing, ends included
+
+        # ends are preserved exactly
+        self.assertAlmostEqual(pts[0]["lat"], self.BENT_PATH[0][0])
+        self.assertAlmostEqual(pts[-1]["lon"], self.BENT_PATH[-1][1])
+
+        # every consecutive gap is the same, within a meter
+        gaps = [srv._haversine_m(pts[i]["lat"], pts[i]["lon"],
+                                 pts[i + 1]["lat"], pts[i + 1]["lon"])
+                for i in range(len(pts) - 1)]
+        for gap in gaps:
+            self.assertAlmostEqual(gap, 20, delta=1.0)
+
+        # and every point lies on one of the two legs, not on the diagonal
+        # shortcut a chord interpolation would have taken
+        corner_lat, corner_lon = self.BENT_PATH[1]
+        for p in pts:
+            on_leg_one = abs(p["lat"] - corner_lat) < 1e-6
+            on_leg_two = abs(p["lon"] - corner_lon) < 1e-6
+            self.assertTrue(on_leg_one or on_leg_two,
+                            f"point drifted off the path: {p}")
+
+    @staticmethod
+    def _angle_gap(a, b):
+        """Smallest angle between two headings, so 359.9 and 0 are close."""
+        return abs((a - b + 180) % 360 - 180)
+
+    def test_side_headings_differ_across_a_bend(self):
+        """Per-point sides follow the bend; one global bearing would not."""
+        _, pts = srv._resample_path(self.BENT_PATH, 20)
+        first = srv._side_headings(pts[0]["bearing"])
+        last = srv._side_headings(pts[-1]["bearing"])
+
+        # first leg runs east, so its sides face north and south
+        self.assertLess(self._angle_gap(first["left"], 0), 1)
+        self.assertLess(self._angle_gap(first["right"], 180), 1)
+        # second leg runs north, so its sides face west and east
+        self.assertLess(self._angle_gap(last["left"], 270), 1)
+        self.assertLess(self._angle_gap(last["right"], 90), 1)
+
+        # the single A-to-B bearing the old code used would have given
+        # every point the same pair of headings
+        chord = srv._side_headings(srv._initial_bearing(
+            self.BENT_PATH[0][0], self.BENT_PATH[0][1],
+            self.BENT_PATH[-1][0], self.BENT_PATH[-1][1]))
+        self.assertGreater(self._angle_gap(first["left"], last["left"]), 45)
+        self.assertGreater(self._angle_gap(chord["left"], first["left"]), 10)
+
+    def test_route_failure_falls_back_to_straight_line(self):
+        with patch.object(srv.requests, "get",
+                          side_effect=srv.requests.exceptions.Timeout()):
+            with patch.object(srv, "_search_dated_panoramas", return_value=[]):
+                r = self.app.post("/sample-block", json={
+                    "a": {"lat": 41.8929, "lon": 12.5417},
+                    "b": {"lat": 41.8935, "lon": 12.5429},
+                })
+        data = r.get_json()
+        self.assertEqual(data["geometry"], "straight")
+        self.assertGreater(len(data["points"]), 1)
+        # straight line, so every point shares the block bearing
+        bearings = {p["bearing"] for p in data["points"]}
+        self.assertEqual(len(bearings), 1)
+
+    def test_route_success_reports_route_geometry(self):
+        leg = [[12.5400, 41.8900], [12.5412048, 41.8900],
+               [12.5412048, 41.8908993]]
+        fake = unittest.mock.Mock()
+        fake.raise_for_status = lambda: None
+        fake.json = lambda: {"routes": [{"geometry": {"coordinates": leg}}]}
+
+        with patch.object(srv.requests, "get", return_value=fake):
+            with patch.object(srv, "_search_dated_panoramas", return_value=[]):
+                r = self.app.post("/sample-block", json={
+                    "a": {"lat": 41.8900, "lon": 12.5400},
+                    "b": {"lat": 41.8908993, "lon": 12.5412048},
+                })
+        data = r.get_json()
+        self.assertEqual(data["geometry"], "route")
+        # follows the L, so it is longer than the straight line between ends
+        self.assertAlmostEqual(data["distance_m"], 200, delta=2)
+        self.assertGreater(len({p["bearing"] for p in data["points"]}), 1)
+
+    def test_detour_route_is_rejected(self):
+        """A route far longer than the straight line is treated as a detour."""
+        # A long way around: south, east, then back north.
+        detour = [[12.5400, 41.8900], [12.5400, 41.8850], [12.5500, 41.8850],
+                  [12.5500, 41.8900], [12.5412048, 41.8900]]
+        fake = unittest.mock.Mock()
+        fake.raise_for_status = lambda: None
+        fake.json = lambda: {"routes": [{"geometry": {"coordinates": detour}}]}
+        with patch.object(srv.requests, "get", return_value=fake):
+            self.assertIsNone(srv._fetch_route_geometry(
+                41.8900, 12.5400, 41.8900, 12.5412048))
+
+    def test_empty_route_response_falls_back(self):
+        fake = unittest.mock.Mock()
+        fake.raise_for_status = lambda: None
+        fake.json = lambda: {"routes": []}
+        with patch.object(srv.requests, "get", return_value=fake):
+            self.assertIsNone(srv._fetch_route_geometry(
+                41.8929, 12.5417, 41.8935, 12.5429))
 
     def test_side_headings_perpendicular(self):
         sides = srv._side_headings(56.0)

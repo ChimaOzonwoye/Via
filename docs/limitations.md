@@ -10,7 +10,10 @@ tool, that is a bug in this document; please report it.
 
 - Compare the oldest and newest available Street View images of building
   frontages at sample points along a block, one point every 20 meters
-  (the constant `SAMPLE_INTERVAL_METERS` in `server/server.py`).
+  (the constant `SAMPLE_INTERVAL_METERS` in `server/server.py`). The
+  points follow the walking route between the two ends you marked, so
+  they stay on the roadway when the block bends, and each one gets its
+  own pair of side headings from the direction the street runs there.
 - Classify each compared view as improved, same, declined, or cannot
   assess, with a stated evidence list for every improved or declined
   verdict (enforced in `validate_verdict`).
@@ -19,7 +22,9 @@ tool, that is a bug in this document; please report it.
   records, never by the model.
 - Optionally compare a middle year as well ("Detailed timeline" toggle),
   so the report can say roughly when a change happened.
-- Run entirely on your own computer, with no accounts and no keys.
+- Run on your own computer with no accounts and no keys. Two public
+  services are consulted about the coordinates you marked: Google, for
+  the imagery, and a routing service, for the shape of the street.
 
 ## What it cannot do
 
@@ -37,6 +42,27 @@ be judged. The prompt tells the model to report severe obstruction
 rather than guess, and the server forces any severely obstructed pair to
 "cannot assess" (`validate_verdict` in `server/server.py`). This is
 deliberate: a skipped point is better than a confident wrong answer.
+
+### Sample points can fall back to a straight line
+
+Via asks a public OSRM instance at `routing.openstreetmap.de` for the
+walking route between the two ends you marked, then spaces the sample
+points along that route by arc length. It needs no key and no account.
+
+It falls back to the straight line between your two points when the
+route request fails, when it times out (`OSRM_TIMEOUT_SECONDS`, five
+seconds, so a slow service never holds up a scan), when the service
+returns no usable path, or when the route it returns is more than
+`MAX_ROUTE_DETOUR_FACTOR` times longer than the straight line, which
+usually means it routed around the block rather than along it.
+
+On a straight block the two are the same. On a bent or curved one the
+straight line cuts the corner: points drift off the roadway and the side
+headings stop facing the buildings, which degrades alignment and every
+verdict that follows. Via therefore says which one it used in the step 2
+summary, so a fallback is never silent. If you see the straight-line
+wording on a block that bends, treat the results with more caution, or
+scan the block in two straighter halves.
 
 ### Camera position drifts between years
 

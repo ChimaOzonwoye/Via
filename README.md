@@ -41,15 +41,20 @@ or share.
 - **Ollama** is a free, open program that runs the vision model on your
   computer. It does not send your data anywhere and only answers when
   Via asks it a question.
-- **The local program** (a small Python server) only talks to two things:
-  Google Street View, to fetch public street images, and Ollama, to look
-  at them. It cannot touch your documents, photos, email, or anything
-  else.
+- **The local program** (a small Python server) only talks to three
+  things: Google Street View, to fetch public street images; a free
+  public map service, to look up the shape of the street you marked; and
+  Ollama, to look at the images. It cannot touch your documents, photos,
+  email, or anything else.
 - **The Chrome extension** only reads the web address of your Street View
   tab to get the location. It cannot see your browsing history,
   passwords, or other tabs.
 
-Nothing leaves your computer. No accounts and no keys are needed. **This
+No accounts and no keys are needed, and nothing about you or your
+computer is sent anywhere. Asking for street images and for the shape of
+a street does mean asking those two public services about the spot you
+marked, the same way opening a map in your browser does. Nothing else
+goes out, and the pictures and the findings stay on your machine. **This
 tool does not save or collect Street View images. It saves only its own
 written findings.** Images fetched during a run live in a temporary
 folder your system cleans out, and you can empty it yourself anytime with
@@ -191,6 +196,10 @@ Leave that terminal open. Then:
   marks those views "cannot assess" instead of guessing.
 - Imagery from the late 2000s is blurry, so comparisons against it carry
   less confidence.
+- Via normally follows the shape of the street when placing its points.
+  If it cannot look that up it measures a straight line instead, says so
+  on the review screen, and on a block that bends some points may then
+  sit off the street.
 - The vision model is occasionally wrong, which is why every card shows
   you both images so you can check its work.
 - The imagery comes from an unofficial way of reading public Street

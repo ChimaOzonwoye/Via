@@ -12,6 +12,7 @@ and its only persistent output is the user's exported report file.
 
 import argparse
 import base64
+import bisect
 import hashlib
 import json
 import math
@@ -50,6 +51,21 @@ PROMPT_VERSION = "1.0"
 
 # Distance between sample points along the block, in meters.
 SAMPLE_INTERVAL_METERS = 20
+
+# Sample points follow the walking route between the two ends of the
+# block, so they stay on the roadway when the block bends. This public
+# OSRM instance needs no key and no account, which keeps Via's promise
+# that nothing here requires an account or a key.
+OSRM_ROUTE_URL = (
+    "https://routing.openstreetmap.de/routed-foot/route/v1/foot/"
+    "{lon1},{lat1};{lon2},{lat2}?overview=full&geometries=geojson"
+)
+OSRM_HEADERS = {"User-Agent": "Via/1.0 (street frontage change tracker)"}
+# Short on purpose: a slow route service must never hold up a scan.
+OSRM_TIMEOUT_SECONDS = 5
+# A route much longer than the straight line usually means the service
+# went around the block instead of along it. Prefer the straight line.
+MAX_ROUTE_DETOUR_FACTOR = 2.0
 
 # Alignment search: heading offsets of +/- 15 degrees in 5 degree steps,
 # pitch offsets of +/- 3 degrees. SSIM is computed on the central portion
@@ -338,26 +354,105 @@ def _initial_bearing(lat1, lon1, lat2, lon2):
     return (math.degrees(math.atan2(y, x)) + 360) % 360
 
 
-def _interpolate_points(lat1, lon1, lat2, lon2, interval_m):
-    """Evenly spaced points from A to B inclusive, spacing <= interval_m.
+def _path_length_m(path):
+    """Total length of a list of (lat, lon) points, in meters."""
+    return sum(
+        _haversine_m(path[i][0], path[i][1], path[i + 1][0], path[i + 1][1])
+        for i in range(len(path) - 1)
+    )
 
-    Linear interpolation is accurate to well under a meter at city block
-    distances, which is far below panorama placement error.
+
+def _fetch_route_geometry(lat1, lon1, lat2, lon2):
+    """Walking path between the two ends of the block as (lat, lon) points.
+
+    Uses a public OSRM instance, which needs no key and no account, so
+    this keeps Via's no-keys promise. Returns None when the service
+    fails, times out, or answers with a path long enough to look like it
+    routed around the block rather than along it. The caller then falls
+    back to the straight line between the two ends.
     """
-    dist = _haversine_m(lat1, lon1, lat2, lon2)
-    segments = max(1, math.ceil(dist / interval_m))
+    url = OSRM_ROUTE_URL.format(lon1=lon1, lat1=lat1, lon2=lon2, lat2=lat2)
+    try:
+        resp = requests.get(url, headers=OSRM_HEADERS,
+                            timeout=OSRM_TIMEOUT_SECONDS)
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception:
+        return None
+
+    routes = data.get("routes") or []
+    if not routes:
+        return None
+    coords = (routes[0].get("geometry") or {}).get("coordinates") or []
+    if len(coords) < 2:
+        return None
+
+    # GeoJSON orders each position longitude first.
+    path = [(float(c[1]), float(c[0])) for c in coords]
+
+    straight = _haversine_m(lat1, lon1, lat2, lon2)
+    if straight > 0 and _path_length_m(path) > straight * MAX_ROUTE_DETOUR_FACTOR:
+        return None
+    return path
+
+
+def _point_at_distance(path, cum, target):
+    """Point at a distance along the path, with the segment it fell on.
+
+    Returns ((lat, lon), segment_index). The segment index is what gives
+    each sample point its own local bearing, so side headings follow a
+    bend instead of being taken once for the whole block.
+    """
+    last_seg = len(path) - 2
+    if target <= 0:
+        return path[0], 0
+    if target >= cum[-1]:
+        return path[-1], last_seg
+
+    seg = min(bisect.bisect_right(cum, target) - 1, last_seg)
+    seg_len = cum[seg + 1] - cum[seg]
+    t = 0.0 if seg_len <= 0 else (target - cum[seg]) / seg_len
+    return (
+        path[seg][0] + (path[seg + 1][0] - path[seg][0]) * t,
+        path[seg][1] + (path[seg + 1][1] - path[seg][1]) * t,
+    ), seg
+
+
+def _resample_path(path, interval_m):
+    """Evenly spaced points along a path by arc length, both ends included.
+
+    Spacing is at most interval_m. Each point carries the bearing of the
+    path segment it sits on. A straight two-point path gives exactly the
+    straight-line interpolation Via used before routing was added.
+    """
+    cum = [0.0]
+    for i in range(len(path) - 1):
+        cum.append(cum[-1] + _haversine_m(
+            path[i][0], path[i][1], path[i + 1][0], path[i + 1][1]))
+    total = cum[-1]
+
+    if total <= 0 or len(path) < 2:
+        bearing = _initial_bearing(path[0][0], path[0][1],
+                                   path[-1][0], path[-1][1])
+        return 0.0, [{"lat": path[0][0], "lon": path[0][1], "bearing": bearing}]
+
+    count = max(1, math.ceil(total / interval_m))
+    step = total / count
+
     points = []
-    for i in range(segments + 1):
-        t = i / segments
+    for i in range(count + 1):
+        (lat, lon), seg = _point_at_distance(path, cum, i * step)
         points.append({
-            "lat": lat1 + (lat2 - lat1) * t,
-            "lon": lon1 + (lon2 - lon1) * t,
+            "lat": lat,
+            "lon": lon,
+            "bearing": _initial_bearing(path[seg][0], path[seg][1],
+                                        path[seg + 1][0], path[seg + 1][1]),
         })
-    return dist, points
+    return total, points
 
 
 def _side_headings(bearing):
-    """Headings perpendicular to the A-to-B bearing, one per street side."""
+    """Headings perpendicular to a bearing, one per side of the street."""
     return {
         "left": (bearing - 90) % 360,
         "right": (bearing + 90) % 360,
@@ -589,7 +684,13 @@ def search_endpoint():
 
 @app.route("/sample-block", methods=["POST"])
 def sample_block():
-    """Interpolate sample points between A and B and search imagery at each.
+    """Place sample points along the block and search imagery at each.
+
+    Points follow the walking route between A and B when the route
+    service answers, and the straight line between them otherwise. The
+    response says which was used in "geometry", because on a bent block
+    the two are not equivalent: straight-line points can sit off the
+    roadway and their side headings stop facing the buildings.
 
     A point where panorama search fails or finds nothing is included with
     has_imagery false so the UI can show "no imagery available" and the
@@ -602,9 +703,22 @@ def sample_block():
     lat1, lon1 = float(a["lat"]), float(a["lon"])
     lat2, lon2 = float(b["lat"]), float(b["lon"])
 
-    dist, raw_points = _interpolate_points(lat1, lon1, lat2, lon2, interval)
-    bearing = _initial_bearing(lat1, lon1, lat2, lon2)
-    sides = _side_headings(bearing)
+    route = _fetch_route_geometry(lat1, lon1, lat2, lon2)
+    if route:
+        geometry = "route"
+        path = route
+    else:
+        geometry = "straight"
+        path = [(lat1, lon1), (lat2, lon2)]
+
+    dist, raw_points = _resample_path(path, interval)
+
+    # Fallback only. One pair of headings for the whole block, taken from
+    # the overall A to B bearing, kept so older clients still get a value.
+    # The per-point sides below follow the street through a bend and are
+    # what the extension actually uses.
+    block_bearing = _initial_bearing(lat1, lon1, lat2, lon2)
+    block_sides = _side_headings(block_bearing)
 
     points = []
     for i, pt in enumerate(raw_points):
@@ -612,7 +726,8 @@ def sample_block():
             "index": i,
             "lat": pt["lat"],
             "lon": pt["lon"],
-            "sides": sides,
+            "bearing": round(pt["bearing"], 1),
+            "sides": _side_headings(pt["bearing"]),
             "panoramas": [],
             "has_imagery": False,
         }
@@ -631,9 +746,10 @@ def sample_block():
 
     return jsonify({
         "distance_m": round(dist, 1),
-        "bearing": round(bearing, 1),
+        "bearing": round(block_bearing, 1),
         "interval_m": interval,
-        "sides": sides,
+        "geometry": geometry,
+        "sides": block_sides,
         "points": points,
     })
 

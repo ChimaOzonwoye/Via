@@ -220,16 +220,35 @@ function buildUnits() {
 }
 
 function renderSideLabels() {
-  $("side-left-heading").textContent = compassName(blockData.sides.left);
-  $("side-right-heading").textContent = compassName(blockData.sides.right);
+  // Each point gets its own side headings, so a block that bends has no
+  // single compass direction to name. Only offer the hint when the whole
+  // block runs one way.
+  const points = blockData.points;
+  const bearings = points.map((p) => p.bearing);
+  const bends = bearings.some(
+    (b) => Math.abs(((b - bearings[0] + 180) % 360) - 180) > 15);
+
+  ["left", "right"].forEach((side) => {
+    $(`side-${side}-heading`).textContent = bends
+      ? ""
+      : ` (facing ${compassName(points[0].sides[side])})`;
+  });
 }
 
 function renderSampleSummary() {
   const total = blockData.points.length;
   const withImagery = total - pointsNoImagery.length;
-  let text = `Your block is about ${Math.round(blockData.distance_m)} meters ` +
-    `long. Via placed ${total} sample points along it, one every ` +
-    `${Math.round(blockData.interval_m)} meters. `;
+  const meters = Math.round(blockData.distance_m);
+  const spacing = Math.round(blockData.interval_m);
+
+  let text = blockData.geometry === "route"
+    ? `Via followed the street for about ${meters} meters and placed ` +
+      `${total} sample points along it, one every ${spacing} meters. `
+    : `Via could not look up the shape of this street, so it measured a ` +
+      `straight line about ${meters} meters long and placed ${total} ` +
+      `sample points along it, one every ${spacing} meters. If the block ` +
+      `bends, some points may sit off the street. `;
+
   text += withImagery === total
     ? "All of them have historical imagery."
     : `${withImagery} of them have historical imagery.`;

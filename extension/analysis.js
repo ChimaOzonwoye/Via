@@ -1038,6 +1038,10 @@ function saveReport() {
       distance_m: blockData ? blockData.distance_m : null,
       bearing: blockData ? blockData.bearing : null,
       sample_interval_m: blockData ? blockData.interval_m : null,
+      // "route" if the points followed the street, "straight" if the
+      // shape could not be looked up. Worth keeping: it says how much
+      // to trust the framing behind every finding below.
+      geometry: blockData ? blockData.geometry : null,
     },
     summary: lastAggregate,
     points_without_imagery: pointsNoImagery.map((p) => ({

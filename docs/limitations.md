@@ -21,7 +21,11 @@ tool, that is a bug in this document; please report it.
   stable, or not enough data), computed by the server from the individual
   records, never by the model.
 - Optionally compare a middle year as well ("Detailed timeline" toggle),
-  so the report can say roughly when a change happened.
+  so the report can say roughly when a change happened. The middle year
+  is aligned on its own before it is used, each timeline entry carries
+  its own `low_alignment` flag, and if the middle year cannot be aligned
+  the timeline is skipped for that view rather than guessed at, with the
+  reason recorded in `timeline_skipped`.
 - Run on your own computer with no accounts and no keys. Two public
   services are consulted about the coordinates you marked: Google, for
   the imagery, and a routing service, for the shape of the street.
@@ -109,10 +113,12 @@ it as one creates fair housing risk.
 
 Via reads public Street View imagery through an undocumented Google
 thumbnail service, the same method the streetview Python package and the
-predecessor project used. In plain words: this is an unofficial way of
-reading public imagery, it may stop working whenever Google changes
-things, and Via deliberately does not store the images, both as a matter
-of respect for that source and by policy. The temporary on-disk cache
+predecessor project used. That service only answers requests carrying
+the headers a browser on Google Maps would send, so Via sends them. In
+plain words: this is an unofficial way of reading public imagery, it may
+stop working whenever Google changes things, and Via deliberately does
+not store the images, both as a matter of respect for that source and by
+policy. The temporary on-disk cache
 lives in the system temp directory, is capped in size with the oldest
 files deleted first, and can be emptied at any time with the
 "Clear cached images" button. The only thing Via keeps is its own

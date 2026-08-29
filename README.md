@@ -216,7 +216,3 @@ Leave that terminal open. Then:
 - [Prompt book](docs/prompt-book.md), the exact question the vision
   model is asked and why
 - [Lineage](docs/lineage.md), the research Via extends
-
-## Credits
-
-Created by Chima Ozonwoye.

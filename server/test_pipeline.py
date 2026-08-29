@@ -10,6 +10,7 @@ Usage:
 """
 
 import json
+import re
 import sys
 import threading
 import unittest
@@ -664,5 +665,42 @@ class TestServerPipeline(unittest.TestCase):
         self.assertEqual(len(srv._cache_files()), 0)
 
 
+class TestPromptBookSync(unittest.TestCase):
+    """The prompt in server.py and the copy in docs/prompt-book.md must
+    stay the same question. They are not byte-identical on purpose: the
+    code doubles its braces because VIA_PROMPT is a format template, and
+    the book hard-wraps for reading. This compares what the model
+    actually receives, so an edit to one file without the other fails
+    here instead of going unnoticed.
+    """
+
+    @staticmethod
+    def _normalise(text):
+        return " ".join(text.split())
+
+    def test_prompt_book_matches_server_prompt(self):
+        book_path = Path(__file__).resolve().parent.parent / "docs" / "prompt-book.md"
+        self.assertTrue(book_path.exists(), "docs/prompt-book.md is missing")
+
+        blocks = re.findall(r"```\w*\n(.*?)```", book_path.read_text(), re.S)
+        self.assertTrue(blocks, "prompt-book.md has no fenced prompt block")
+
+        served = srv.VIA_PROMPT.replace("{{", "{").replace("}}", "}")
+        documented = blocks[0]
+
+        self.assertEqual(
+            self._normalise(documented),
+            self._normalise(served),
+            "docs/prompt-book.md no longer matches VIA_PROMPT in server.py. "
+            "Update both in the same commit and bump PROMPT_VERSION.",
+        )
+
+    def test_prompt_version_is_recorded_in_the_book(self):
+        book = (Path(__file__).resolve().parent.parent / "docs" / "prompt-book.md").read_text()
+        self.assertIn(
+            srv.PROMPT_VERSION, book,
+            f"prompt-book.md does not mention version {srv.PROMPT_VERSION}",
+        )
+        
 if __name__ == "__main__":
     unittest.main(verbosity=2)

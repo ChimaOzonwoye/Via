@@ -96,9 +96,14 @@ VALID_OBSTRUCTION = {"none", "partial", "severe"}
 EARTH_RADIUS_M = 6371000.0
 
 # Set by the --demo command line flag. When on, /search returns a canned
-# panorama list so the interface can be demonstrated without live imagery,
-# and /health reports it so the UI shows a visible demo banner.
+# panorama list and image requests for those panoramas are served from
+# the bundled placeholder frames in demo_assets/ instead of Street View,
+# so the whole three-step flow can be demonstrated offline. /health
+# reports the mode so the UI shows a visible demo banner throughout.
 DEMO_MODE = False
+
+DEMO_ASSETS_DIR = Path(__file__).resolve().parent / "demo_assets"
+DEMO_PANO_PREFIX = "demo-"
 
 DEMO_PANORAMAS = [
     {"pano_id": "demo-2009", "date": "2009-06", "lat": 0.0, "lon": 0.0},
@@ -207,11 +212,31 @@ def _cache_key(pano_id, heading, pitch, w, h):
     return hashlib.md5(raw.encode()).hexdigest()
 
 
+def _demo_frame_bytes(pano_id, w, h):
+    """Serve a bundled placeholder frame for a demo panorama.
+
+    These are synthetic labeled frames, not Street View imagery. They are
+    not cached to disk: they are already on disk, and caching them would
+    spend the image cache budget on files that never expire.
+    """
+    path = DEMO_ASSETS_DIR / f"{pano_id}.png"
+    if not path.exists():
+        raise ValueError(f"No demo image bundled for {pano_id}")
+    img = cv2.imread(str(path), cv2.IMREAD_COLOR)
+    if img is None:
+        raise ValueError(f"Could not read demo image for {pano_id}")
+    img = cv2.resize(img, (int(w), int(h)))
+    _, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    return buf.tobytes()
+
+
 def _fetch_thumbnail_bytes(pano_id, heading, pitch, w=800, h=400):
     heading = float(heading) % 360
     pitch = float(pitch)
     w = int(w)
     h = int(h)
+    if DEMO_MODE and str(pano_id).startswith(DEMO_PANO_PREFIX):
+        return _demo_frame_bytes(pano_id, w, h)
     key = _cache_key(pano_id, heading, pitch, w, h)
     cache_path = CACHE_DIR / f"{key}.jpg"
     if cache_path.exists():
@@ -753,7 +778,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Via local server")
     parser.add_argument(
         "--demo", action="store_true",
-        help="Serve canned panorama lists for interface demos and screenshots",
+        help="Run the full flow on bundled placeholder images instead of "
+             "Street View, for interface demos and screenshots",
     )
     args = parser.parse_args()
     DEMO_MODE = args.demo
@@ -762,6 +788,7 @@ if __name__ == "__main__":
     print("  Via Server")
     print("  Running on http://localhost:5000")
     if DEMO_MODE:
-        print("  DEMO MODE: panorama lists are canned samples")
+        print("  DEMO MODE: using bundled placeholder images,")
+        print("  not real Street View imagery")
     print("=" * 50)
     app.run(host="127.0.0.1", port=5000, debug=False)

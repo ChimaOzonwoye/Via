@@ -307,6 +307,53 @@ class TestServerPipeline(unittest.TestCase):
         self.assertEqual(r.status_code, 502)
         self.assertIn("Ollama", r.get_json()["error"])
 
+    # ── Demo mode ──
+
+    def test_demo_mode_serves_bundled_frames_not_street_view(self):
+        """With --demo, demo panoramas resolve to bundled placeholders."""
+        srv.DEMO_MODE = True
+        try:
+            with patch.object(srv.requests, "get",
+                              side_effect=AssertionError(
+                                  "demo mode must not call Street View")):
+                data = srv._fetch_thumbnail_bytes("demo-2014", 146, 0, 800, 400)
+            img = srv._bytes_to_cv(data)
+            self.assertEqual(img.shape[1], 800)
+            self.assertEqual(img.shape[0], 400)
+        finally:
+            srv.DEMO_MODE = False
+
+    def test_demo_mode_covers_every_listed_panorama(self):
+        srv.DEMO_MODE = True
+        try:
+            for pano in srv.DEMO_PANORAMAS:
+                data = srv._fetch_thumbnail_bytes(
+                    pano["pano_id"], 0, 0, srv.COMPARE_W, srv.COMPARE_H)
+                self.assertIsNotNone(srv._bytes_to_cv(data))
+        finally:
+            srv.DEMO_MODE = False
+
+    def test_real_panoramas_untouched_by_demo_mode(self):
+        """A real pano id still goes to the network even in demo mode."""
+        srv.DEMO_MODE = True
+        try:
+            with patch.object(srv, "_fetch_thumbnail_bytes",
+                              wraps=srv._fetch_thumbnail_bytes):
+                with patch.object(srv.requests, "get") as mock_get:
+                    mock_get.return_value.content = fake_jpeg()
+                    mock_get.return_value.raise_for_status = lambda: None
+                    srv._fetch_thumbnail_bytes("realpano123", 12, 0, 64, 32)
+                    self.assertTrue(mock_get.called)
+        finally:
+            srv.DEMO_MODE = False
+
+    def test_health_reports_demo_flag(self):
+        srv.DEMO_MODE = True
+        try:
+            self.assertTrue(self.app.get("/health").get_json()["demo"])
+        finally:
+            srv.DEMO_MODE = False
+
     # ── Alignment confidence ──
     # The timeline's per-entry low_alignment flag is a copy of the
     # low_confidence flag the server sets here, so this is where the

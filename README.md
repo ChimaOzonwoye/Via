@@ -34,6 +34,10 @@ observed, like "facade repainted" or "ground floor storefront now
 boarded". One button saves the whole thing as a report file you can keep
 or share.
 
+<!-- Add docs/images/report-example.png from a real run, then uncomment
+     the line below. See docs/images/README.md. -->
+<!-- ![The Via report page](docs/images/report-example.png) -->
+
 ## Is this safe and private?
 
 **Yes.** Here is exactly what each part does and does not do:
